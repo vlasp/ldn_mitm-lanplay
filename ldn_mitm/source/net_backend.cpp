@@ -4,8 +4,11 @@
 #include <netinet/tcp.h>
 #include <unistd.h>
 #include <cstring>
+#include <cerrno>
 #include <stratosphere.hpp>
 #include "lanplay/vnet.h"
+#include "net_init.hpp"
+#include "debug.hpp"
 
 namespace ams::mitm::ldn::net {
 
@@ -32,6 +35,12 @@ namespace ams::mitm::ldn::net {
     int Socket(bool virt, int type) {
         if (virt) {
             return vnet_socket(type == SOCK_STREAM ? VNET_SOCK_STREAM : VNET_SOCK_DGRAM);
+        }
+        /* bsd=system: our sockets open only once tailscale-nx hooks bsd:s (net_init). */
+        if (!net_init::Wait(5000)) {
+            LogFormat("net: socket before sockets were set up (waiting for tailscale-nx)");
+            errno = ENETDOWN;
+            return -1;
         }
         return ::socket(AF_INET, type, 0);
     }

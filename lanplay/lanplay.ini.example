@@ -12,7 +12,16 @@ server=0
 ; 虛擬 IP（10.13.x.y），留空會自動產生；同一台伺服器上不能有兩台主機用同一個 IP
 ip=
 ; lan-play 封包分段大小，0 = 不分段（一般不用改；遇到大封包被丟可以試 1300）
+; pmtu: lan-play fragment size, 0 = none. Over Tailscale (server at 100.x.y.z) use 1200:
+; the tailnet MTU is 1280, and larger datagrams are dropped.
 pmtu=0
+; bsd = auto / user / system: which socket service ldn_mitm's own sockets use.
+; system: bsd:s, served by tailscale-nx (config.ini mitm=homebrew,ldn) so a lan-play
+; server on the tailnet is reachable; waits up to ~120 s at boot for tailscale-nx, then
+; falls back to user. auto (default) = system when the server host is a 100.64.0.0/10 IP.
+; Note: the bsd:u hook for games is set up at boot only with mode=internet; switching
+; to/from internet in the overlay needs a reboot for that part.
+bsd=auto
 
 [server0]
 name=我的伺服器

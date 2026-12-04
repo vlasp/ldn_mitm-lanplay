@@ -34,6 +34,7 @@ extern "C" {
 #include "ldnmitm_service.hpp"
 #include "lanplay_service.hpp"
 #include "bsd_mitm.hpp"
+#include "net_init.hpp"
 
 namespace ams {
 
@@ -41,49 +42,6 @@ namespace ams {
 
         constexpr size_t MallocBufferSize = 1_MB;
         alignas(os::MemoryPageSize) constinit u8 g_malloc_buffer[MallocBufferSize];
-
-        consteval size_t GetLibnxBsdTransferMemorySize(const ::SocketInitConfig *config) {
-            const u32 tcp_tx_buf_max_size = config->tcp_tx_buf_max_size != 0 ? config->tcp_tx_buf_max_size : config->tcp_tx_buf_size;
-            const u32 tcp_rx_buf_max_size = config->tcp_rx_buf_max_size != 0 ? config->tcp_rx_buf_max_size : config->tcp_rx_buf_size;
-            const u32 sum = tcp_tx_buf_max_size + tcp_rx_buf_max_size + config->udp_tx_buf_size + config->udp_rx_buf_size;
-
-            return config->sb_efficiency * util::AlignUp(sum, os::MemoryPageSize);
-        }
-
-        constexpr const ::SocketInitConfig LibnxSocketInitConfig = {
-            .tcp_tx_buf_size = 0x800,
-            .tcp_rx_buf_size = 0x1000,
-            .tcp_tx_buf_max_size = 0x2000,
-            .tcp_rx_buf_max_size = 0x2000,
-
-            .udp_tx_buf_size = 0x4000,
-            .udp_rx_buf_size = 0x8000,
-
-            .sb_efficiency = 4,
-
-            /* ldn worker + lan-play tunnel + lan-play info + IPC threads may block in bsd at the same time. */
-            .num_bsd_sessions = 6,
-            .bsd_service_type = BsdServiceType_User,
-        };
-
-        alignas(os::MemoryPageSize) constinit u8 g_socket_tmem_buffer[GetLibnxBsdTransferMemorySize(std::addressof(LibnxSocketInitConfig))];
-
-        constexpr const ::BsdInitConfig LibnxBsdInitConfig = {
-            .version             = 1,
-
-            .tmem_buffer         = g_socket_tmem_buffer,
-            .tmem_buffer_size    = sizeof(g_socket_tmem_buffer),
-
-            .tcp_tx_buf_size     = LibnxSocketInitConfig.tcp_tx_buf_size,
-            .tcp_rx_buf_size     = LibnxSocketInitConfig.tcp_rx_buf_size,
-            .tcp_tx_buf_max_size = LibnxSocketInitConfig.tcp_tx_buf_max_size,
-            .tcp_rx_buf_max_size = LibnxSocketInitConfig.tcp_rx_buf_max_size,
-
-            .udp_tx_buf_size     = LibnxSocketInitConfig.udp_tx_buf_size,
-            .udp_rx_buf_size     = LibnxSocketInitConfig.udp_rx_buf_size,
-
-            .sb_efficiency       = LibnxSocketInitConfig.sb_efficiency,
-        };
 
     }
 
@@ -259,8 +217,7 @@ namespace ams {
             /* Initialize other services. */
 
             R_ABORT_UNLESS(nifmInitialize(NifmServiceType_Admin));
-            R_ABORT_UNLESS(bsdInitialize(&LibnxBsdInitConfig, LibnxSocketInitConfig.num_bsd_sessions, LibnxSocketInitConfig.bsd_service_type));
-            R_ABORT_UNLESS(socketInitialize(&LibnxSocketInitConfig));
+            /* Sockets: net_init::Start() from Main(), once lanplay.ini says on which service. */
         }
 
         void FinalizeSystemModule() { /* ... */ }
@@ -288,20 +245,30 @@ namespace ams {
         R_ABORT_UNLESS((mitm::g_server_manager.RegisterMitmServer<mitm::ldn::LdnMitMService>(0, MitmServiceName)));
         LogFormat("registered");
 
-        /* Load lanplay.ini and start the lan-play tunnel when internet mode is selected. */
+        /* Load lanplay.ini (the tunnel starts on demand, once sockets are up). */
         mitm::ldn::lanplay::Initialize();
 
-        /* Game sockets: intercept bsd:u (decided per game launch in BsdMitmService::ShouldMitm). */
-        if (R_SUCCEEDED((mitm::g_bsd_manager.RegisterMitmServer<mitm::bsd::BsdMitmService>(0, sm::ServiceName::Encode("bsd:u"))))) {
-            for (size_t i = 0; i < mitm::BsdThreads; i++) {
-                R_ABORT_UNLESS(os::CreateThread(&mitm::g_bsd_threads[i], mitm::BsdLoop, nullptr, mitm::g_bsd_stacks[i], mitm::BsdThreadStackSize, mitm::ThreadPriority));
-                os::SetThreadNamePointer(&mitm::g_bsd_threads[i], "ldn_mitm::Bsd");
-                os::StartThread(&mitm::g_bsd_threads[i]);
+        /* Game sockets: intercept bsd:u (decided per game launch in BsdMitmService::ShouldMitm).
+         * Only for mode=internet at boot: otherwise bsd:u is left to tailscale-nx (homebrew,
+         * Moonlight); sm allows one mitm per service. Changing mode needs a reboot for this. */
+        if (mitm::ldn::lanplay::BootMode() == LP_MODE_INTERNET) {
+            if (const Result rc = mitm::g_bsd_manager.RegisterMitmServer<mitm::bsd::BsdMitmService>(0, sm::ServiceName::Encode("bsd:u")); R_SUCCEEDED(rc)) {
+                for (size_t i = 0; i < mitm::BsdThreads; i++) {
+                    R_ABORT_UNLESS(os::CreateThread(&mitm::g_bsd_threads[i], mitm::BsdLoop, nullptr, mitm::g_bsd_stacks[i], mitm::BsdThreadStackSize, mitm::ThreadPriority));
+                    os::SetThreadNamePointer(&mitm::g_bsd_threads[i], "ldn_mitm::Bsd");
+                    os::StartThread(&mitm::g_bsd_threads[i]);
+                }
+                mitm::ldn::lanplay::SetBsdMitmRegistered();
+                LogFormat("bsd:u mitm registered");
+            } else {
+                LogFormat("bsd:u mitm NOT registered rc=%x", rc.GetValue());
             }
-            LogFormat("bsd:u mitm registered");
         } else {
-            LogFormat("bsd:u mitm NOT registered");
+            LogFormat("bsd:u mitm skipped (mode is not internet at boot; reboot after switching to internet)");
         }
+
+        /* Our own sockets: bsd:u now, or bsd:s once tailscale-nx hooks it (lanplay.ini bsd=). */
+        mitm::net_init::Start(mitm::ldn::lanplay::BsdSystemWanted());
 
         R_ABORT_UNLESS(os::CreateThread(
             &mitm::g_thread,

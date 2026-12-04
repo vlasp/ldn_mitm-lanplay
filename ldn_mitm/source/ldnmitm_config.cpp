@@ -2,6 +2,7 @@
 #include "ldnmitm_config.hpp"
 #include "lanplay_service.hpp"
 #include "room_scan.hpp"
+#include "net_init.hpp"
 extern "C" {
 #include "lanplay/lp_probe.h"
 }
@@ -76,7 +77,15 @@ namespace ams::mitm::ldn {
         for (size_t i = 0; i < n; i++) {
             t[i].host[sizeof(t[i].host) - 1] = 0;
         }
-        lp_probe(t, static_cast<int>(n), reinterpret_cast<lp_probe_result_t *>(results.GetPointer()));
+        auto *res = reinterpret_cast<lp_probe_result_t *>(results.GetPointer());
+        if (!net_init::Wait(3000)) {    /* bsd=system: still waiting for tailscale-nx */
+            for (size_t i = 0; i < n; i++) {
+                res[i].status  = LP_PROBE_NO_RESPONSE;
+                res[i].ping_ms = -1;
+            }
+            R_SUCCEED();
+        }
+        lp_probe(t, static_cast<int>(n), res);
         R_SUCCEED();
     }
 }

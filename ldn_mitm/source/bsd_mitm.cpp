@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "bsd_mitm.hpp"
 #include "lanplay_service.hpp"
+#include "net_init.hpp"
 #include "ldn_games.hpp"
 #include "debug.hpp"
 #include "lanplay/lp_bridge.h"
@@ -171,7 +172,7 @@ namespace ams::mitm::bsd {
     /* Make sure a UDP socket has a twin on the virtual network (binding it to an ephemeral port if needed). */
     bool BsdMitmService::EnsureBridged(s32 fd) {
         if (lp_bridge_get(this->Pid(), fd, nullptr)) return true;
-        if (lp_bridge_start() != 0) return false;
+        if (!net_init::Ready() || lp_bridge_start() != 0) return false;
         u16 port = QueryPort(m_forward_service.get(), fd);
         if (port == 0) {
             const u8 any[16] = { 16, Af_Inet };
@@ -212,7 +213,7 @@ namespace ams::mitm::bsd {
             R_TRY(FwdAddrIn(m_forward_service.get(), 13, fd, addr.GetPointer(), addr.GetSize(), std::addressof(o)));
         }
 
-        if (udp && o.ret == 0 && lp_bridge_start() == 0) {
+        if (udp && o.ret == 0 && net_init::Ready() && lp_bridge_start() == 0) {
             if (port == 0) port = QueryPort(m_forward_service.get(), fd);
             const u32 inject = (virt || ip == 0) ? Loopback : ip;
             if (port != 0) lp_bridge_open(this->Pid(), fd, port, inject, virt ? 1 : 0);

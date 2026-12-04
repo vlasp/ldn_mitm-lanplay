@@ -24,6 +24,28 @@ const char *lp_mode_name(uint32_t mode) {
     }
 }
 
+const char *lp_bsd_name(uint32_t bsd) {
+    switch (bsd) {
+        case LP_BSD_USER: return "user";
+        case LP_BSD_SYSTEM: return "system";
+        default: return "auto";
+    }
+}
+
+static uint32_t parse_bsd(const char *v) {
+    if (!strcmp(v, "user")) return LP_BSD_USER;
+    if (!strcmp(v, "system")) return LP_BSD_SYSTEM;
+    return LP_BSD_AUTO;
+}
+
+int lp_config_bsd_system(const lp_config_t *cfg) {
+    if (cfg->bsd == LP_BSD_SYSTEM) return 1;
+    if (cfg->bsd == LP_BSD_USER) return 0;
+    const lp_server_t *s = lp_config_current(cfg);
+    uint32_t ip;
+    return s != NULL && lp_str_to_ip(s->host, &ip) == 0 && (ip & 0xFFC00000u) == 0x64400000u;   /* 100.64.0.0/10: tailnet */
+}
+
 static uint32_t parse_mode(const char *v) {
     if (!strcmp(v, "off") || !strcmp(v, "0")) return LP_MODE_OFF;
     if (!strcmp(v, "internet") || !strcmp(v, "2")) return LP_MODE_INTERNET;
@@ -142,6 +164,7 @@ void lp_config_parse(lp_config_t *cfg, const char *buf, size_t len) {
             else if (!strcmp(key, "server")) current_from_file = atoi(val);
             else if (!strcmp(key, "ip")) { uint32_t ip; if (!lp_str_to_ip(val, &ip) && lp_ip_is_valid_virtual(ip)) cfg->virt_ip = ip; }
             else if (!strcmp(key, "pmtu")) { int v = atoi(val); cfg->pmtu = (v >= 500 && v <= 1500) ? (uint32_t)v : 0; }
+            else if (!strcmp(key, "bsd")) cfg->bsd = parse_bsd(val);
         } else if (section >= 0) {
             lp_server_t *s = &cfg->servers[section];
             if (!strcmp(key, "name")) copy_str(s->name, sizeof(s->name), val, strlen(val));
@@ -182,7 +205,10 @@ size_t lp_config_format(const lp_config_t *cfg, char *buf, size_t cap) {
     if (cfg->virt_ip) lp_ip_to_str(cfg->virt_ip, ip);
     APPEND("; ldn_mitm-lanplay 設定檔（Tesla 覆蓋層會自動改寫）\n");
     APPEND("; mode = off（關閉）/ lan（同區網）/ internet（網際網路 lan-play）\n");
-    APPEND("[general]\nmode=%s\nserver=%d\nip=%s\npmtu=%u\n", lp_mode_name(cfg->mode), cfg->current, ip, (unsigned)cfg->pmtu);
+    APPEND("; bsd = auto / user / system (system: sockets through tailscale-nx, mitm=...,ldn; auto = system for a 100.x tailnet server)\n");
+    APPEND("; pmtu: 1200 over Tailscale\n");
+    APPEND("[general]\nmode=%s\nserver=%d\nip=%s\npmtu=%u\nbsd=%s\n", lp_mode_name(cfg->mode), cfg->current, ip, (unsigned)cfg->pmtu,
+           lp_bsd_name(cfg->bsd));
     for (int i = 0; i < cfg->count; i++) {
         const lp_server_t *s = &cfg->servers[i];
         APPEND("\n[server%d]\nname=%s\nhost=%s\nport=%u\nuser=%s\npass=%s\n", i, s->name, s->host, (unsigned)s->port, s->user, s->pass);

@@ -2,6 +2,7 @@
 #include "lanplay_service.hpp"
 #include "debug.hpp"
 #include "ldnmitm_config.hpp"
+#include "net_init.hpp"
 #include <cstring>
 #include <cstdlib>
 #include <atomic>
@@ -40,6 +41,9 @@ namespace ams::mitm::ldn::lanplay {
         constinit std::atomic<bool> g_enabled{false};      /* internet mode usable (mode, AMS version, server) */
         constinit std::atomic<u64>  g_relaunch_tid{0};
         constinit bool         g_config_loaded = false;
+        constinit u32          g_boot_mode = LP_MODE_LAN;
+        constinit bool         g_boot_bsd_system = false;
+        constinit std::atomic<bool> g_bsd_mitm{false};    /* bsd:u mitm registered at boot */
 
         /* Standby: the tunnel only runs while someone needs it. */
         constexpr u64 GameGraceMs  = 30 * 1000;   /* after the last game left local play (HOME and back keeps it) */
@@ -178,6 +182,9 @@ namespace ams::mitm::ldn::lanplay {
             lp_tunnel_params_t p;
             if (!BuildParamsLocked(std::addressof(p))) {
                 return;
+            }
+            if (!net_init::Ready()) {
+                return;    /* OnNetReady() wakes the supervisor to try again */
             }
             g_running_params = p;
             lp_tunnel_start(std::addressof(p));
@@ -324,6 +331,13 @@ namespace ams::mitm::ldn::lanplay {
         {
             std::scoped_lock lk(g_lock);
             LoadLocked();
+            g_boot_mode = g_config.mode;
+            g_boot_bsd_system = lp_config_bsd_system(std::addressof(g_config)) != 0;
+            LogFormat("lanplay: boot mode %s, bsd=%s (%s), pmtu %u", lp_mode_name(g_config.mode), lp_bsd_name(g_config.bsd),
+                      g_boot_bsd_system ? "bsd:s" : "bsd:u", static_cast<unsigned>(g_config.pmtu));
+            if (g_boot_bsd_system && g_config.pmtu == 0) {
+                LogFormat("lanplay: pmtu=0 over Tailscale: set pmtu=1200 (tailnet MTU is 1280)");
+            }
             ApplyLocked();
         }
         if (R_SUCCEEDED(os::CreateThread(std::addressof(g_supervisor), Supervisor, nullptr, g_supervisor_stack,
@@ -408,6 +422,22 @@ namespace ams::mitm::ldn::lanplay {
         R_SUCCEED();
     }
 
+    u32 BootMode() {
+        return g_boot_mode;
+    }
+
+    bool BsdSystemWanted() {
+        return g_boot_bsd_system;
+    }
+
+    void SetBsdMitmRegistered() {
+        g_bsd_mitm = true;
+    }
+
+    void OnNetReady() {
+        Wake();
+    }
+
     void SetSessionActive(bool active) {
         const bool was = g_session_active.exchange(active, std::memory_order_relaxed);
         lp_tunnel_set_session(active ? 1 : 0);      /* faster pings/keepalives, loss watch, duplicates */
@@ -447,6 +477,8 @@ namespace ams::mitm::ldn::lanplay {
             out->state = LP_STATE_STANDBY;
         }
         out->relaunch_tid = g_relaunch_tid.load(std::memory_order_relaxed);
+        out->boot_flags = (g_bsd_mitm.load(std::memory_order_relaxed) ? LP_BOOT_BSD_MITM : 0) |
+                          (net_init::OnSystem() ? LP_BOOT_BSD_SYSTEM : 0) | (net_init::Ready() ? LP_BOOT_NET_READY : 0);
         lp_bridge_stats_t b;
         lp_bridge_get_stats(std::addressof(b));
         out->game_tx = b.tx; out->game_tx_fail = b.tx_fail;

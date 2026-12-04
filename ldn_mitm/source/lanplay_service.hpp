@@ -41,4 +41,12 @@ namespace ams::mitm::ldn::lanplay {
     /* Persisted override of the mode, used by the old SetEnabled IPC. */
     Result SetMode(u32 mode);
 
+    /* Boot-time choices (Main): the mode read at boot, which decides the bsd:u mitm,
+     * and whether our own sockets should go on bsd:s ([general] bsd=). */
+    u32  BootMode();
+    bool BsdSystemWanted();
+    void SetBsdMitmRegistered();
+    /* net_init: our sockets are up; the tunnel may start. */
+    void OnNetReady();
+
 }

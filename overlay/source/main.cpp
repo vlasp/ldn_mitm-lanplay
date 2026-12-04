@@ -152,6 +152,12 @@ namespace {
         g_ipcWorstUs = static_cast<u32>(armTicksToNs(armGetSystemTick() - t0) / 1000);
     }
 
+    /* The games' bsd:u mitm is only set up at boot, for mode=internet: switching
+     * to or from internet needs a reboot for that part. */
+    bool NeedsReboot() {
+        return g_lanplayOk && (g_cfg.mode == LP_MODE_INTERNET) != ((g_status.boot_flags & LP_BOOT_BSD_MITM) != 0);
+    }
+
     /* Save + tell the sysmodule to reload (changes take effect immediately). */
     void Apply() {
         EnsureLdn();
@@ -168,7 +174,7 @@ namespace {
             ldnMitmSetEnabled(&g_ldnConfig, g_cfg.mode != LP_MODE_OFF);
         }
         RefreshStatus();
-        Toast("已儲存並套用");
+        Toast(NeedsReboot() ? "已儲存：需重新開機 / Saved: reboot needed (bsd:u)" : "已儲存並套用");
     }
 
     /* ------------------------------------------------------------------- text */
@@ -1148,6 +1154,11 @@ namespace {
                          g_status.ams_built[0], g_status.ams_built[1], g_status.ams_built[2],
                          g_status.ams_running[0], g_status.ams_running[1], g_status.ams_running[2]);
                 r->drawString(line, false, x + 5, ly, 14, r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)), w - 10);
+                ly += 20;
+            }
+
+            if (NeedsReboot()) {
+                r->drawString("需重新開機 / Reboot needed: game sockets (bsd:u) are set at boot", false, x + 5, ly, 14, r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)), w - 10);
                 ly += 20;
             }
 

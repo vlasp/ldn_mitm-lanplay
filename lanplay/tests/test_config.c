@@ -11,6 +11,15 @@ int main(void) {
     assert(!strcmp(c.servers[0].name, "a.example.com")); assert(c.servers[0].port == 11451);
     assert(c.servers[1].port == 11453); assert(!strcmp(c.servers[1].pass, "p w"));
     assert(c.virt_ip == 0x0A0D0506);
+    assert(c.bsd == LP_BSD_AUTO && !lp_config_bsd_system(&c));
+    {
+        const char *ts = "[general]\nmode=internet\npmtu=1200\n[server0]\nhost=100.64.0.1\nport=11451\n";
+        lp_config_t t; lp_config_parse(&t, ts, strlen(ts));
+        assert(t.pmtu == 1200 && t.bsd == LP_BSD_AUTO && lp_config_bsd_system(&t));
+        t.bsd = LP_BSD_USER; assert(!lp_config_bsd_system(&t));
+        const char *sy = "[general]\nbsd=system\n";
+        lp_config_parse(&t, sy, strlen(sy)); assert(t.bsd == LP_BSD_SYSTEM && lp_config_bsd_system(&t));
+    }
     char out[4096]; size_t n = lp_config_format(&c, out, sizeof out); assert(n > 0);
     lp_config_t d; lp_config_parse(&d, out, n);
     assert(!memcmp(&c, &d, sizeof c));

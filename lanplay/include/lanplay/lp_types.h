@@ -41,7 +41,16 @@ typedef struct {
     uint32_t    virt_ip;       /* host order, 0 = generate */
     uint32_t    pmtu;          /* 0 = no lan-play fragmentation */
     lp_server_t servers[LP_MAX_SERVERS];
+    uint32_t    bsd;           /* lp_bsd_t: which socket service ldn_mitm's own sockets use */
 } lp_config_t;
+
+/* [general] bsd=: ldn_mitm's own sockets (tunnel, probe, LAN mode) on bsd:u
+ * (as before) or bsd:s, where tailscale-nx (mitm=...,ldn) can serve them. */
+typedef enum {
+    LP_BSD_AUTO   = 0,   /* system when the current server's host is a 100.64.0.0/10 address */
+    LP_BSD_USER   = 1,
+    LP_BSD_SYSTEM = 2,
+} lp_bsd_t;
 
 typedef enum {
     LP_STATE_OFF            = 0,
@@ -88,9 +97,16 @@ typedef struct {
     uint32_t rebuilds;         /* times the server socket was rebuilt since the tunnel started */
     uint8_t  dup_active;       /* sending every packet twice (loss seen while in a room) */
     uint8_t  loss_pct;         /* ping loss to the server over the last ~20 s in a room */
-    uint8_t  _pad2[2];
+    uint8_t  boot_flags;       /* LP_BOOT_*: how this boot was set up (a reboot changes it) */
+    uint8_t  _pad2;
     uint8_t  _reserved[0x100 - 96 - 32 - 4*4 - 2 - 12 - 2 - 8 - 16 - 8 - 8 - 7*4 - 8];
 } lp_status_t;
+
+enum {
+    LP_BOOT_BSD_MITM   = 1,   /* bsd:u MITM registered at boot (mode=internet then) */
+    LP_BOOT_BSD_SYSTEM = 2,   /* own sockets on bsd:s */
+    LP_BOOT_NET_READY  = 4,   /* own sockets initialized */
+};
 
 /* Server probe (overlay server list). */
 #define LP_PROBE_MAX        48

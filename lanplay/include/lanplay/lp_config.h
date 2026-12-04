@@ -23,6 +23,9 @@ void     lp_ip_to_str(uint32_t ip_host, char out[16]);
 int      lp_str_to_ip(const char *s, uint32_t *ip_host);
 
 const char *lp_mode_name(uint32_t mode);       /* "off" / "lan" / "internet" */
+const char *lp_bsd_name(uint32_t bsd);         /* "auto" / "user" / "system" */
+/* bsd= resolved: 1 = bsd:s (system, or auto with a 100.64.0.0/10 server host). */
+int         lp_config_bsd_system(const lp_config_t *cfg);
 
 #ifdef __cplusplus
 }
