@@ -70,7 +70,7 @@ namespace ams::mitm::net_init {
         Result Open(u32 sessions, u32 service_type) {
             ::SocketInitConfig config = LibnxSocketInitConfig;
             config.num_bsd_sessions = sessions;
-            config.bsd_service_type = service_type;
+            config.bsd_service_type = static_cast<BsdServiceType>(service_type);
             R_TRY(bsdInitialize(&LibnxBsdInitConfig, sessions, service_type));
             if (const Result rc = socketInitialize(&config); R_FAILED(rc)) {
                 bsdExit();
