@@ -162,46 +162,46 @@ namespace {
     void Apply() {
         EnsureLdn();
         if (!SaveConfig()) {
-            Toast("無法寫入設定檔");
+            Toast("Cannot write the config file");
             return;
         }
         if (g_lanplayOk) {
             if (R_FAILED(ldnMitmReloadLanPlayConfig(&g_ldnConfig))) {
-                Toast("ldn_mitm 套用失敗");
+                Toast("ldn_mitm did not apply it");
                 return;
             }
         } else if (g_serviceOk) {
             ldnMitmSetEnabled(&g_ldnConfig, g_cfg.mode != LP_MODE_OFF);
         }
         RefreshStatus();
-        Toast(NeedsReboot() ? "已儲存：需重新開機 / Saved: reboot needed (bsd:u)" : "已儲存並套用");
+        Toast(NeedsReboot() ? "Saved: reboot needed (bsd:u)" : "Saved and applied");
     }
 
     /* ------------------------------------------------------------------- text */
 
     const char *ModeText(u32 mode) {
         switch (mode) {
-            case LP_MODE_OFF:      return "關閉";
-            case LP_MODE_INTERNET: return "網際網路";
-            default:               return "同區網";
+            case LP_MODE_OFF:      return "Off";
+            case LP_MODE_INTERNET: return "Internet";
+            default:               return "Same Wi-Fi";
         }
     }
 
     const char *StateText(u32 state, tsl::Color *color) {
         const tsl::Color ok(0x0, 0xF, 0x8, 0xF), warn(0xF, 0xC, 0x0, 0xF), bad(0xF, 0x5, 0x5, 0xF), dim(0xA, 0xA, 0xA, 0xF);
         switch (state) {
-            case LP_STATE_CONNECTED:        *color = ok;   return "已連線";
-            case LP_STATE_RESOLVING:        *color = warn; return "正在查詢伺服器位址…";
-            case LP_STATE_CONNECTING:       *color = warn; return "連線中…";
-            case LP_STATE_RESOLVE_FAILED:   *color = bad;  return "找不到伺服器（位址錯誤或沒網路）";
-            case LP_STATE_NO_RESPONSE:      *color = bad;  return "伺服器沒有回應";
-            case LP_STATE_AUTH_REQUIRED:    *color = bad;  return "這台伺服器需要帳號密碼";
-            case LP_STATE_AUTH_FAILED:      *color = bad;  return "帳號或密碼錯誤";
-            case LP_STATE_NO_NETWORK:       *color = bad;  return "沒有網路連線";
-            case LP_STATE_VERSION_MISMATCH: *color = bad;  return "大氣層版本不符，請換對應版本";
-            case LP_STATE_NO_SERVER:        *color = warn; return "尚未設定伺服器";
-            case LP_STATE_STANDBY:          *color = dim;  return "待機中（開啟對戰遊戲後自動連線）";
-            default:                        *color = dim;  return "未啟用";
+            case LP_STATE_CONNECTED:        *color = ok;   return "Connected";
+            case LP_STATE_RESOLVING:        *color = warn; return "Looking up server address…";
+            case LP_STATE_CONNECTING:       *color = warn; return "Connecting…";
+            case LP_STATE_RESOLVE_FAILED:   *color = bad;  return "Server not found (wrong address or offline)";
+            case LP_STATE_NO_RESPONSE:      *color = bad;  return "Server not responding";
+            case LP_STATE_AUTH_REQUIRED:    *color = bad;  return "Server needs a username and password";
+            case LP_STATE_AUTH_FAILED:      *color = bad;  return "Wrong username or password";
+            case LP_STATE_NO_NETWORK:       *color = bad;  return "No network connection";
+            case LP_STATE_VERSION_MISMATCH: *color = bad;  return "Atmosphère version mismatch: use the matching build";
+            case LP_STATE_NO_SERVER:        *color = warn; return "No server set";
+            case LP_STATE_STANDBY:          *color = dim;  return "Standby (connects when a game uses local play)";
+            default:                        *color = dim;  return "Not active";
         }
     }
 
@@ -246,8 +246,8 @@ namespace {
 
     /* Titles: FW 21+ games may store them DEFLATE-compressed (titles_data_format 1,
      * expanding to 32 entries). nacpGetLanguageEntry only reads the plain layout,
-     * which is why installed games showed up as title IDs. Order: Traditional
-     * Chinese, Simplified Chinese, English, then any. */
+     * which is why installed games showed up as title IDs. Order: American
+     * English, British English, then any. */
     std::string BoundedStr(const char *p, size_t cap) {
         const void *end = std::memchr(p, 0, cap);
         return std::string(p, end ? static_cast<const char *>(end) - p : cap);
@@ -266,7 +266,7 @@ namespace {
             titles = s_titles;
             count = std::min<int>(32, out / static_cast<int>(sizeof(NacpLanguageEntry)));
         }
-        static const int order[] = { 13, 14, 0, 1 };
+        static const int order[] = { 0, 1 };
         for (int li : order) {
             if (li < count && titles[li].name[0]) return BoundedStr(titles[li].name, sizeof(titles[li].name));
         }
@@ -300,7 +300,7 @@ namespace {
         }
         if (gi.name.empty()) {
             char buf[48];
-            snprintf(buf, sizeof(buf), "未安裝的遊戲 %016lX", static_cast<unsigned long>(id));
+            snprintf(buf, sizeof(buf), "Game not installed %016lX", static_cast<unsigned long>(id));
             gi.name = buf;
         }
         return g_games.emplace(id, std::move(gi)).first->second;
@@ -339,8 +339,8 @@ namespace {
         if (!g_pubProbeValid || p < 0 || p >= lp_preset_count) return "";
         const lp_probe_result_t &r = g_pubProbe[p];
         if (r.status == LP_PROBE_OK) return std::to_string(r.ping_ms) + " ms";
-        if (r.status == LP_PROBE_DNS_FAILED) return "查不到位址";
-        return "沒回應";
+        if (r.status == LP_PROBE_DNS_FAILED) return "Address not found";
+        return "No response";
     }
 
     /* index in g_cfg.servers with the same host:port, or -1 */
@@ -355,8 +355,8 @@ namespace {
         if (!g_probeValid || idx < 0 || idx >= g_probeCount) return "";
         const lp_probe_result_t &r = g_probe[idx];
         if (r.status == LP_PROBE_OK) return std::to_string(r.ping_ms) + " ms";
-        if (r.status == LP_PROBE_DNS_FAILED) return "查不到位址";
-        return "沒回應";
+        if (r.status == LP_PROBE_DNS_FAILED) return "Address not found";
+        return "No response";
     }
 
     void DoRoomScan() {
@@ -399,7 +399,7 @@ namespace {
         }
 
         tsl::elm::Element *createUI() override {
-            auto frame = new tsl::elm::OverlayFrame(m_title, "輸入 刪除 切換 完成 取消");
+            auto frame = new tsl::elm::OverlayFrame(m_title, "Type Delete Shift Done Cancel");
             auto drawer = new tsl::elm::CustomDrawer([this](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h) {
                 this->Draw(r, x, y, w, h);
             });
@@ -443,7 +443,7 @@ namespace {
         }
 
     private:
-        static constexpr int SpecialCount = 4;   /* 切換, 空白, 刪除, 完成 */
+        static constexpr int SpecialCount = 4;   /* Shift, Space, Delete, Done */
 
         int RowLen(int row) const {
             if (row < static_cast<int>(m_rows.size())) {
@@ -522,10 +522,10 @@ namespace {
                     } else {
                         kwid = (w - gap * (SpecialCount - 1)) / SpecialCount;
                         kx = x + col * (kwid + gap);
-                        static const char *special[SpecialCount] = { "大寫", "空白", "刪除", "完成" };
+                        static const char *special[SpecialCount] = { "Upper", "Space", "Delete", "Done" };
                         label = special[col];
-                        if (col == 0 && m_mode == KbMode::Password) label = m_show ? "隱藏" : "顯示";
-                        else if (col == 0 && m_upper) label = "小寫";
+                        if (col == 0 && m_mode == KbMode::Password) label = m_show ? "Hide" : "Show";
+                        else if (col == 0 && m_upper) label = "Lower";
                         else if (col == 0 && m_mode == KbMode::Number) label = "—";
                     }
                     const bool sel = row == m_row && col == m_col;
@@ -562,18 +562,18 @@ namespace {
         }
 
         tsl::elm::Element *createUI() override {
-            auto frame = new tsl::elm::OverlayFrame(m_index < 0 ? "新增伺服器" : "編輯伺服器", "lan-play 伺服器");
+            auto frame = new tsl::elm::OverlayFrame(m_index < 0 ? "Add server" : "Edit server", "lan-play server");
             auto list = new tsl::elm::List();
 
-            list->addItem(new tsl::elm::CategoryHeader("伺服器資料"));
-            m_itName = AddField(list, "名稱", &m_name, 31, KbMode::Text);
-            m_itHost = AddField(list, "位址（網域或 IP）", &m_host, 127, KbMode::Text);
-            m_itPort = AddField(list, "連接埠", &m_port, 5, KbMode::Number);
-            m_itUser = AddField(list, "帳號（沒有就留空）", &m_user, 31, KbMode::Text);
-            m_itPass = AddField(list, "密碼（沒有就留空）", &m_pass, 63, KbMode::Password);
+            list->addItem(new tsl::elm::CategoryHeader("Server"));
+            m_itName = AddField(list, "Name", &m_name, 31, KbMode::Text);
+            m_itHost = AddField(list, "Address (domain or IP)", &m_host, 127, KbMode::Text);
+            m_itPort = AddField(list, "Port", &m_port, 5, KbMode::Number);
+            m_itUser = AddField(list, "Username (optional)", &m_user, 31, KbMode::Text);
+            m_itPass = AddField(list, "Password (optional)", &m_pass, 63, KbMode::Password);
 
-            list->addItem(new tsl::elm::CategoryHeader("操作"));
-            auto save = new tsl::elm::ListItem("儲存並使用這台伺服器");
+            list->addItem(new tsl::elm::CategoryHeader("Actions"));
+            auto save = new tsl::elm::ListItem("Save and use this server");
             save->setClickListener([this](u64 keys) {
                 if (!(keys & HidNpadButton_A)) return false;
                 this->Save();
@@ -582,12 +582,12 @@ namespace {
             list->addItem(save);
 
             if (m_index >= 0) {
-                m_itDelete = new tsl::elm::ListItem("刪除這台伺服器");
+                m_itDelete = new tsl::elm::ListItem("Delete this server");
                 m_itDelete->setClickListener([this](u64 keys) {
                     if (!(keys & HidNpadButton_A)) return false;
                     if (!m_confirmDelete) {
                         m_confirmDelete = true;
-                        m_itDelete->setText("再按一次  確認刪除");
+                        m_itDelete->setText("Press  again to delete");
                         return true;
                     }
                     LoadConfig();
@@ -608,11 +608,11 @@ namespace {
         void update() override {
             if (ProcessPendingNav()) return;
             /* refresh field values (they change after returning from the keyboard) */
-            m_itName->setValue(m_name.empty() ? "未填" : m_name, m_name.empty());
-            m_itHost->setValue(m_host.empty() ? "未填" : m_host, m_host.empty());
+            m_itName->setValue(m_name.empty() ? "Not set" : m_name, m_name.empty());
+            m_itHost->setValue(m_host.empty() ? "Not set" : m_host, m_host.empty());
             m_itPort->setValue(m_port);
-            m_itUser->setValue(m_user.empty() ? "無" : m_user, m_user.empty());
-            m_itPass->setValue(m_pass.empty() ? "無" : Dots(m_pass), m_pass.empty());
+            m_itUser->setValue(m_user.empty() ? "None" : m_user, m_user.empty());
+            m_itPass->setValue(m_pass.empty() ? "None" : Dots(m_pass), m_pass.empty());
         }
 
     private:
@@ -630,12 +630,12 @@ namespace {
 
         void Save() {
             if (m_host.empty()) {
-                Toast("請先填寫位址");
+                Toast("Enter an address first");
                 return;
             }
             const int port = atoi(m_port.c_str());
             if (port <= 0 || port > 65535) {
-                Toast("連接埠要在 1～65535");
+                Toast("Port must be 1-65535");
                 return;
             }
             LoadConfig();
@@ -652,7 +652,7 @@ namespace {
             } else {
                 const int idx = lp_config_add_server(&g_cfg, &s);
                 if (idx < 0) {
-                    Toast("伺服器最多 16 台");
+                    Toast("At most 16 servers");
                     return;
                 }
                 g_cfg.current = idx;
@@ -674,9 +674,9 @@ namespace {
     public:
         tsl::elm::Element *createUI() override {
             LoadConfig();
-            auto frame = new tsl::elm::OverlayFrame("從公開伺服器挑選", "\uE0E0 加入並使用");
+            auto frame = new tsl::elm::OverlayFrame("Public servers", "\uE0E0 Add and use");
             auto list = new tsl::elm::List();
-            list->addItem(new tsl::elm::CategoryHeader("公開伺服器（社群架設，可能隨時下線）"));
+            list->addItem(new tsl::elm::CategoryHeader("Public servers (community run, may go offline)"));
 
             /* responding servers first, by latency; the rest keep list order */
             std::vector<int> order;
@@ -691,9 +691,9 @@ namespace {
             }
             for (int p : order) {
                 const lp_preset_t &ps = lp_presets[p];
-                std::string label = std::string(ps.region) + "｜" + ps.name;
+                std::string label = std::string(ps.region) + " | " + ps.name;
                 std::string v = PubProbeText(p);
-                if (FindSaved(ps.host, ps.port) >= 0) v = v.empty() ? "已加入" : "已加入・" + v;
+                if (FindSaved(ps.host, ps.port) >= 0) v = v.empty() ? "Added" : "Added, " + v;
                 auto it = new tsl::elm::ListItem(label, v);
                 it->setClickListener([p](u64 keys) {
                     if (!(keys & HidNpadButton_A)) return false;
@@ -703,12 +703,12 @@ namespace {
                     if (idx < 0) {
                         lp_server_t s;
                         memset(&s, 0, sizeof(s));
-                        snprintf(s.name, sizeof(s.name), "%s｜%s", ps.region, ps.name);
+                        snprintf(s.name, sizeof(s.name), "%s | %s", ps.region, ps.name);
                         snprintf(s.host, sizeof(s.host), "%s", ps.host);
                         s.port = ps.port;
                         idx = lp_config_add_server(&g_cfg, &s);
                         if (idx < 0) {
-                            Toast("我的伺服器已滿 16 台，請先刪掉幾台");
+                            Toast("My servers is full (16): delete one first");
                             g_pendingBack += 2;
                             return true;
                         }
@@ -722,7 +722,7 @@ namespace {
                 list->addItem(it);
             }
             list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                r->drawString("按 \uE0E0 會加進「我的伺服器」並開始使用；\n不要的之後在「我的伺服器」按 \uE0E3 刪除。", false, x + 5, y + 22, 14, r->a(tsl::style::color::ColorDescription));
+                r->drawString("\uE0E0 adds it to My servers and uses it;\nremove it later in My servers with \uE0E3.", false, x + 5, y + 22, 14, r->a(tsl::style::color::ColorDescription));
             }), 55);
             frame->setContent(list);
             return frame;
@@ -739,15 +739,15 @@ namespace {
     public:
         tsl::elm::Element *createUI() override {
             LoadConfig();
-            auto frame = new tsl::elm::OverlayFrame("伺服器清單", "\uE0E0 使用   \uE0E3 編輯   \uE0E2 重新測試");
+            auto frame = new tsl::elm::OverlayFrame("Servers", "\uE0E0 Use   \uE0E3 Edit   \uE0E2 Retest");
             auto list = new tsl::elm::List();
 
-            list->addItem(new tsl::elm::CategoryHeader("我的伺服器"));
+            list->addItem(new tsl::elm::CategoryHeader("My servers"));
             for (int i = 0; i < g_cfg.count; i++) {
                 const lp_server_t &s = g_cfg.servers[i];
                 const bool inUse = i == g_cfg.current;
                 std::string v = ProbeText(i);
-                if (inUse) v = v.empty() ? "使用中" : "使用中・" + v;
+                if (inUse) v = v.empty() ? "In use" : "In use, " + v;
                 auto it = new tsl::elm::ListItem(s.name, v.empty() ? (std::string(s.host) + ":" + std::to_string(s.port)) : v);
                 it->setClickListener([i](u64 keys) {
                     if (keys & HidNpadButton_A) {
@@ -769,7 +769,7 @@ namespace {
                 list->addItem(it);
             }
             if (g_cfg.count < LP_MAX_SERVERS) {
-                auto add = new tsl::elm::ListItem("＋ 新增伺服器");
+                auto add = new tsl::elm::ListItem("+ Add server");
                 add->setClickListener([](u64 keys) {
                     if (!(keys & HidNpadButton_A)) return false;
                     tsl::changeTo<EditServerGui>(-1);
@@ -777,7 +777,7 @@ namespace {
                 });
                 list->addItem(add);
             }
-            m_itPublic = new tsl::elm::ListItem("＋ 從公開伺服器挑選…");
+            m_itPublic = new tsl::elm::ListItem("+ Pick a public server…");
             m_itPublic->setClickListener([](u64 keys) {
                 if (!(keys & HidNpadButton_A)) return false;
                 g_pubProbeRequested = true;
@@ -787,11 +787,11 @@ namespace {
 
             if (g_cfg.count > 0) {
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                    r->drawString("「沒回應」或「查不到位址」代表那台伺服器\n目前沒開或位址打錯。延遲越低越好。", false, x + 5, y + 22, 14, r->a(tsl::style::color::ColorDescription));
+                    r->drawString("\"No response\" or \"Address not found\" means the\nserver is down or the address is wrong. Lower ping is better.", false, x + 5, y + 22, 14, r->a(tsl::style::color::ColorDescription));
                 }), 55);
             } else {
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                    r->drawString("還沒有伺服器。按「新增伺服器」輸入\n自己或朋友的 lan-play 伺服器位址。", false, x + 5, y + 22, 15, r->a(tsl::style::color::ColorDescription));
+                    r->drawString("No servers yet. Use \"Add server\" to enter\nyour own or a friend's lan-play server.", false, x + 5, y + 22, 15, r->a(tsl::style::color::ColorDescription));
                 }), 55);
             }
 
@@ -802,9 +802,9 @@ namespace {
         void update() override {
             if (ProcessPendingNav()) return;
             if (g_pubProbeRequested) {
-                /* show "測試中…" for one frame, then probe (blocks ~3 s) and open the pick list */
+                /* show "Testing…" for one frame, then probe (blocks ~3 s) and open the pick list */
                 if (!m_busyShown) {
-                    m_itPublic->setValue("測試中…");
+                    m_itPublic->setValue("Testing…");
                     m_busyShown = true;
                     return;
                 }
@@ -836,40 +836,40 @@ namespace {
     public:
         tsl::elm::Element *createUI() override {
             const lp_server_t *srv = lp_config_current(&g_cfg);
-            std::string sub = g_cfg.mode == LP_MODE_INTERNET ? std::string("伺服器：") + (srv ? srv->name : "未設定") : std::string("同區網");
-            sub += "　\uE0E3 重新搜尋";
-            auto frame = new tsl::elm::OverlayFrame("房間列表", sub);
+            std::string sub = g_cfg.mode == LP_MODE_INTERNET ? std::string("Server: ") + (srv ? srv->name : "not set") : std::string("Same Wi-Fi");
+            sub += "  \uE0E3 Search again";
+            auto frame = new tsl::elm::OverlayFrame("Rooms", sub);
             auto list = new tsl::elm::List();
 
             if (R_FAILED(g_roomResult)) {
                 const u32 desc = R_DESCRIPTION(g_roomResult);
-                const char *msg = desc == 93 ? "對戰模式是「關閉」，\n請先切到同區網或網際網路。"
-                                : desc == 92 ? "還沒連上伺服器。\n等狀態變成「已連線」再搜尋。"
-                                : "搜尋失敗，請稍後再試。";
+                const char *msg = desc == 93 ? "Mode is Off.\nSwitch to Same Wi-Fi or Internet first."
+                                : desc == 92 ? "Not connected to the server yet.\nSearch again once it says Connected."
+                                : "Search failed. Try again later.";
                 list->addItem(new tsl::elm::CustomDrawer([msg](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
                     r->drawString(msg, false, x + 5, y + 30, 19, r->a(tsl::style::color::ColorText));
                 }), 90);
             } else if (g_roomCount == 0) {
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                    r->drawString("目前沒有人開房。", false, x + 5, y + 30, 20, r->a(tsl::style::color::ColorText));
-                    r->drawString("只會列出「正在等人加入」的房間；\n已經開打的房間不會出現。\n按 \uE0E3 重新搜尋。", false, x + 5, y + 62, 15, r->a(tsl::style::color::ColorDescription));
+                    r->drawString("No open rooms right now.", false, x + 5, y + 30, 20, r->a(tsl::style::color::ColorText));
+                    r->drawString("Only rooms waiting for players are listed;\ngames already in progress are not.\nPress \uE0E3 to search again.", false, x + 5, y + 62, 15, r->a(tsl::style::color::ColorDescription));
                 }), 130);
             } else {
                 char head[48];
-                snprintf(head, sizeof(head), "找到 %u 個房間", static_cast<unsigned>(g_roomCount));
+                snprintf(head, sizeof(head), "%u room(s) found", static_cast<unsigned>(g_roomCount));
                 list->addItem(new tsl::elm::CategoryHeader(head));
                 for (u32 i = 0; i < g_roomCount; i++) {
                     const lp_room_t room = g_rooms[i];
                     char cnt[48];
-                    snprintf(cnt, sizeof(cnt), "%u/%u 人", room.node_count, room.node_max);
+                    snprintf(cnt, sizeof(cnt), "%u/%u players", room.node_count, room.node_max);
                     auto item = new tsl::elm::ListItem(GameName(room.local_comm_id), cnt);
                     list->addItem(item);
 
-                    std::string host = std::string("房主：") + (room.players[0][0] ? room.players[0] : "?") + (room.is_own ? "（你的房間）" : "");
+                    std::string host = std::string("Host: ") + (room.players[0][0] ? room.players[0] : "?") + (room.is_own ? " (your room)" : "");
                     std::string members;
                     for (int p = 1; p < LP_ROOM_PLAYERS; p++) {
                         if (!room.players[p][0]) continue;
-                        if (!members.empty()) members += "、";
+                        if (!members.empty()) members += ", ";
                         members += room.players[p];
                     }
                     std::string ipline = "IP " + Ip(room.host_ip);
@@ -879,20 +879,20 @@ namespace {
                     /* Version: the room only carries the host's localCommunicationVersion
                      * (games refuse a different one); ours is known once we hosted/joined. */
                     char verbuf[48];
-                    snprintf(verbuf, sizeof(verbuf), "通訊版本 %d", room.comm_version);
+                    snprintf(verbuf, sizeof(verbuf), "Comm version %d", room.comm_version);
                     std::string verline = verbuf;
                     int verstate = 0;                         /* 0 unknown, 1 same, 2 different */
-                    std::string vernote = "（尚未比對）";
+                    std::string vernote = " (not compared yet)";
                     if (room.own_known) {
                         verstate = room.own_version == room.comm_version ? 1 : 2;
                         if (verstate == 1) {
-                            vernote = " 版本相同";
+                            vernote = " same version";
                         } else {
-                            snprintf(verbuf, sizeof(verbuf), " 版本不同（你的是 %d）", room.own_version);
+                            snprintf(verbuf, sizeof(verbuf), " different version (yours: %d)", room.own_version);
                             vernote = verbuf;
                         }
                     }
-                    if (!gi.version.empty()) vernote += "｜你的 v" + gi.version;
+                    if (!gi.version.empty()) vernote += " | yours v" + gi.version;
 
                     const s32 lines = members.empty() ? 3 : 4;
                     list->addItem(new tsl::elm::CustomDrawer([host, members, ipline, icon, verline, vernote, verstate, lines](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32) {
@@ -907,7 +907,7 @@ namespace {
                         r->drawString(host.c_str(), false, tx, ty, 16, r->a(tsl::style::color::ColorText), tw);
                         if (!members.empty()) {
                             ty += 21;
-                            std::string m = "成員：" + members;
+                            std::string m = "Members: " + members;
                             r->drawString(m.c_str(), false, tx, ty, 15, r->a(tsl::style::color::ColorDescription), tw);
                         }
                         ty += 21;
@@ -920,7 +920,7 @@ namespace {
                     }), std::max<s32>(IconSize + 16, 22 + (lines - 1) * 20 + 14));
                 }
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                    r->drawString("在遊戲裡進入本地通訊畫面搜尋，就能加入這些房間。", false, x + 5, y + 25, 14, r->a(tsl::style::color::ColorDescription));
+                    r->drawString("Search from the game's local play screen to join these rooms.", false, x + 5, y + 25, 14, r->a(tsl::style::color::ColorDescription));
                 }), 40);
             }
 
@@ -948,11 +948,11 @@ namespace {
     class ModeGui : public tsl::Gui {
     public:
         tsl::elm::Element *createUI() override {
-            auto frame = new tsl::elm::OverlayFrame("對戰模式", "\uE0E0 選擇");
+            auto frame = new tsl::elm::OverlayFrame("Mode", "\uE0E0 Select");
             auto list = new tsl::elm::List();
-            Add(list, LP_MODE_INTERNET, "網際網路", "隔著網路和朋友對戰（lan-play）");
-            Add(list, LP_MODE_LAN, "同區網", "和同一個 Wi-Fi 底下的 Switch 對戰");
-            Add(list, LP_MODE_OFF, "關閉", "遊戲使用原本的本機無線通訊");
+            Add(list, LP_MODE_INTERNET, "Internet", "Play with friends over the internet (lan-play)");
+            Add(list, LP_MODE_LAN, "Same Wi-Fi", "Play with Switches on the same Wi-Fi");
+            Add(list, LP_MODE_OFF, "Off", "Games use normal local wireless");
             frame->setContent(list);
             return frame;
         }
@@ -964,7 +964,7 @@ namespace {
     private:
         static void Add(tsl::elm::List *list, u32 mode, const char *name, const char *desc) {
             if (mode == LP_MODE_INTERNET && !g_lanplayOk) return;
-            auto it = new tsl::elm::ListItem(name, g_cfg.mode == mode ? "目前" : "");
+            auto it = new tsl::elm::ListItem(name, g_cfg.mode == mode ? "Current" : "");
             it->setClickListener([mode](u64 keys) {
                 if (!(keys & HidNpadButton_A)) return false;
                 if (g_cfg.mode != mode) {
@@ -985,29 +985,29 @@ namespace {
     public:
         tsl::elm::Element *createUI() override {
             std::string sub = std::string("ldn_mitm-lanplay ") + g_version;
-            auto frame = new tsl::elm::OverlayFrame("區網連線對戰", sub);
+            auto frame = new tsl::elm::OverlayFrame("LAN Play", sub);
             auto list = new tsl::elm::List();
 
             if (!g_serviceOk) {
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                    r->drawString("找不到 ldn_mitm。\n請確認已把整包檔案複製到 SD 卡，\n並重新開機進入大氣層。", false, x + 5, y + 30, 19, r->a(tsl::style::color::ColorText));
+                    r->drawString("ldn_mitm not found.\nCopy all files to the SD card\nand reboot into Atmosphère.", false, x + 5, y + 30, 19, r->a(tsl::style::color::ColorText));
                 }), 110);
                 frame->setContent(list);
                 return frame;
             }
             if (!g_lanplayOk) {
                 list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                    r->drawString("目前執行的是原版 ldn_mitm，\n沒有網際網路對戰功能。\n請安裝 ldn_mitm-lanplay 並重新開機。", false, x + 5, y + 30, 19, r->a(tsl::style::color::ColorText));
+                    r->drawString("The original ldn_mitm is running;\nit has no internet play.\nInstall ldn_mitm-lanplay and reboot.", false, x + 5, y + 30, 19, r->a(tsl::style::color::ColorText));
                 }), 110);
             }
 
-            list->addItem(new tsl::elm::CategoryHeader("狀態"));
+            list->addItem(new tsl::elm::CategoryHeader("Status"));
             list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32) {
                 DrawStatus(r, x, y, w);
             }), 305);
 
             if (g_lanplayOk) {
-                auto rooms = new tsl::elm::ListItem("房間列表", "看誰正在開房");
+                auto rooms = new tsl::elm::ListItem("Rooms", "Who is hosting");
                 rooms->setClickListener([](u64 keys) {
                     if (!(keys & HidNpadButton_A)) return false;
                     g_roomScanRequested = true;
@@ -1016,9 +1016,9 @@ namespace {
                 list->addItem(rooms);
             }
 
-            list->addItem(new tsl::elm::CategoryHeader("設定"));
+            list->addItem(new tsl::elm::CategoryHeader("Settings"));
 
-            m_itMode = new tsl::elm::ListItem("對戰模式", ModeText(g_cfg.mode));
+            m_itMode = new tsl::elm::ListItem("Mode", ModeText(g_cfg.mode));
             m_itMode->setClickListener([](u64 keys) {
                 if (!(keys & HidNpadButton_A)) return false;
                 tsl::changeTo<ModeGui>();
@@ -1027,7 +1027,7 @@ namespace {
             list->addItem(m_itMode);
 
             if (g_lanplayOk) {
-                m_itServer = new tsl::elm::ListItem("網際網路伺服器", "");
+                m_itServer = new tsl::elm::ListItem("Internet server", "");
                 m_itServer->setClickListener([](u64 keys) {
                     if (!(keys & HidNpadButton_A)) return false;
                     g_probeRequested = true;
@@ -1035,11 +1035,11 @@ namespace {
                 });
                 list->addItem(m_itServer);
 
-                auto reconnect = new tsl::elm::ListItem("重新連線");
+                auto reconnect = new tsl::elm::ListItem("Reconnect");
                 reconnect->setClickListener([](u64 keys) {
                     if (!(keys & HidNpadButton_A)) return false;
                     EnsureLdn();
-                    if (R_SUCCEEDED(ldnMitmReloadLanPlayConfig(&g_ldnConfig))) Toast("重新連線中…");
+                    if (R_SUCCEEDED(ldnMitmReloadLanPlayConfig(&g_ldnConfig))) Toast("Reconnecting…");
                     return true;
                 });
                 list->addItem(reconnect);
@@ -1048,16 +1048,16 @@ namespace {
             u32 logging = 0;
             ldnMitmGetLogging(&g_ldnConfig, &logging);
             g_logging = logging != 0;
-            auto log = new tsl::elm::ToggleListItem("除錯紀錄", g_logging, "開", "關");
+            auto log = new tsl::elm::ToggleListItem("Debug log", g_logging, "On", "Off");
             log->setStateChangedListener([](bool on) {
                 EnsureLdn();
                 g_logging = on && R_SUCCEEDED(ldnMitmSetLogging(&g_ldnConfig, on));
-                if (on && !g_logging) Toast("無法寫入 SD 卡，紀錄維持關閉");
+                if (on && !g_logging) Toast("Cannot write to the SD card; log stays off");
             });
             list->addItem(log);
 
             list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *r, s32 x, s32 y, s32, s32) {
-                r->drawString("切換模式或伺服器後，請在遊戲裡重新進入\n「本地通訊／區域連線」畫面才會生效。\n網際網路模式：大家選同一台伺服器就能同房；\n沒在玩對戰遊戲時會自動待機，不佔資源。", false, x + 5, y + 22, 15, r->a(tsl::style::color::ColorDescription));
+                r->drawString("After changing mode or server, re-enter the game's\nlocal play screen for it to take effect.\nInternet: everyone picks the same server to meet;\nit stands by while no game uses local play.", false, x + 5, y + 22, 15, r->a(tsl::style::color::ColorDescription));
             }), 95);
 
             frame->setContent(list);
@@ -1068,7 +1068,7 @@ namespace {
             if (ProcessPendingNav()) return;
             if (g_probeRequested) {
                 if (!m_scanToastShown) {
-                    Toast("正在測試伺服器…");
+                    Toast("Testing servers…");
                     m_scanToastShown = true;
                     return;
                 }
@@ -1083,7 +1083,7 @@ namespace {
             if (g_roomScanRequested) {
                 /* draw one frame with the "searching" toast first, then scan (blocks ~1.5 s) */
                 if (!m_scanToastShown) {
-                    Toast("正在搜尋房間…");
+                    Toast("Searching for rooms…");
                     m_scanToastShown = true;
                     return;
                 }
@@ -1099,7 +1099,7 @@ namespace {
                 if (m_itMode) m_itMode->setValue(ModeText(g_cfg.mode));
                 if (m_itServer) {
                     const lp_server_t *s = lp_config_current(&g_cfg);
-                    m_itServer->setValue(s ? s->name : "未設定", s == nullptr);
+                    m_itServer->setValue(s ? s->name : "Not set", s == nullptr);
                 }
             }
         }
@@ -1112,45 +1112,45 @@ namespace {
             s32 ly = y + 25;
             const s32 lh = 27;
 
-            snprintf(line, sizeof(line), "模式：%s", ModeText(g_cfg.mode));
+            snprintf(line, sizeof(line), "Mode: %s", ModeText(g_cfg.mode));
             r->drawString(line, false, x + 5, ly, 19, text);
             ly += lh;
 
             if (g_cfg.mode != LP_MODE_INTERNET) {
-                r->drawString(g_cfg.mode == LP_MODE_LAN ? "和同一個 Wi-Fi 底下的 Switch 對戰" : "遊戲使用原本的本機無線通訊", false, x + 5, ly, 17, desc);
+                r->drawString(g_cfg.mode == LP_MODE_LAN ? "Play with Switches on the same Wi-Fi" : "Games use normal local wireless", false, x + 5, ly, 17, desc);
                 ly += lh;
             } else {
                 tsl::Color c(0xF, 0xF, 0xF, 0xF);
                 const char *st = StateText(g_status.state, &c);
-                r->drawString("連線：", false, x + 5, ly, 19, text);
+                r->drawString("Link:", false, x + 5, ly, 19, text);
                 r->drawString(st, false, x + 65, ly, 19, r->a(c), w - 70);
                 ly += lh;
 
                 const lp_server_t *s = lp_config_current(&g_cfg);
-                snprintf(line, sizeof(line), "伺服器：%s", s ? s->name : "未設定");
+                snprintf(line, sizeof(line), "Server: %s", s ? s->name : "not set");
                 r->drawString(line, false, x + 5, ly, 17, text, w - 10);
                 ly += lh - 3;
 
                 char ping[24], online[24];
                 if (g_status.ping_ms >= 0) snprintf(ping, sizeof(ping), "%d ms", static_cast<int>(g_status.ping_ms)); else snprintf(ping, sizeof(ping), "—");
-                if (g_status.online >= 0) snprintf(online, sizeof(online), "%d 人", static_cast<int>(g_status.online)); else snprintf(online, sizeof(online), "—");
-                snprintf(line, sizeof(line), "延遲：%s     在線：%s", ping, online);
+                if (g_status.online >= 0) snprintf(online, sizeof(online), "%d", static_cast<int>(g_status.online)); else snprintf(online, sizeof(online), "—");
+                snprintf(line, sizeof(line), "Ping: %s     Online: %s", ping, online);
                 r->drawString(line, false, x + 5, ly, 17, text);
                 ly += lh - 3;
 
-                snprintf(line, sizeof(line), "虛擬 IP：%s", Ip(g_status.virt_ip ? g_status.virt_ip : g_cfg.virt_ip).c_str());
+                snprintf(line, sizeof(line), "Virtual IP: %s", Ip(g_status.virt_ip ? g_status.virt_ip : g_cfg.virt_ip).c_str());
                 r->drawString(line, false, x + 5, ly, 17, desc);
                 ly += lh - 3;
 
                 if (g_status.server_msg[0]) {
-                    snprintf(line, sizeof(line), "伺服器訊息：%s", g_status.server_msg);
+                    snprintf(line, sizeof(line), "Server message: %s", g_status.server_msg);
                     r->drawString(line, false, x + 5, ly, 15, desc, w - 10);
                     ly += lh - 5;
                 }
             }
 
             if (g_lanplayOk && g_status.ams_running[0] != 0 && memcmp(g_status.ams_built, g_status.ams_running, sizeof(g_status.ams_built)) != 0) {
-                snprintf(line, sizeof(line), "注意：本版為 AMS %u.%u.%u 編譯，主機是 %u.%u.%u",
+                snprintf(line, sizeof(line), "Note: built for AMS %u.%u.%u, console runs %u.%u.%u",
                          g_status.ams_built[0], g_status.ams_built[1], g_status.ams_built[2],
                          g_status.ams_running[0], g_status.ams_running[1], g_status.ams_running[2]);
                 r->drawString(line, false, x + 5, ly, 14, r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)), w - 10);
@@ -1158,12 +1158,12 @@ namespace {
             }
 
             if (NeedsReboot()) {
-                r->drawString("需重新開機 / Reboot needed: game sockets (bsd:u) are set at boot", false, x + 5, ly, 14, r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)), w - 10);
+                r->drawString("Reboot needed: game sockets (bsd:u) are set at boot", false, x + 5, ly, 14, r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)), w - 10);
                 ly += 20;
             }
 
             if (g_cfg.mode == LP_MODE_INTERNET && g_status.relaunch_tid != 0) {
-                snprintf(line, sizeof(line), "請關閉「%s」再重開一次，才能網路對戰", GameName(g_status.relaunch_tid).c_str());
+                snprintf(line, sizeof(line), "Close \"%s\" and start it again to play online", GameName(g_status.relaunch_tid).c_str());
                 r->drawString(line, false, x + 5, ly, 15, r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)), w - 10);
                 ly += 20;
             }
@@ -1172,17 +1172,17 @@ namespace {
             if (g_cfg.mode == LP_MODE_INTERNET &&
                 (g_status.game_tx | g_status.game_rx | g_status.game_tx_fail | g_status.game_leaked) != 0) {
                 const bool bad = g_status.game_tx_fail || g_status.game_rx_fail || g_status.game_leaked || g_status.up_fail;
-                snprintf(line, sizeof(line), "對戰資料：送出 %u／收到 %u／遊戲讀取 %u",
+                snprintf(line, sizeof(line), "Game data: sent %u / received %u / read %u",
                          g_status.game_tx, g_status.game_rx, g_status.game_delivered);
                 r->drawString(line, false, x + 5, ly, 15, r->a(tsl::style::color::ColorText), w - 10);
                 ly += 20;
-                snprintf(line, sizeof(line), "伺服器：送出 %u／收到 %u　失敗：送 %u・交 %u・漏 %u・網 %u",
+                snprintf(line, sizeof(line), "Server: up %u / down %u  Fail: tx %u, rx %u, leak %u, net %u",
                          static_cast<unsigned>(g_status.up_packets), static_cast<unsigned>(g_status.down_packets),
                          g_status.game_tx_fail, g_status.game_rx_fail, g_status.game_leaked, g_status.up_fail);
                 r->drawString(line, false, x + 5, ly, 13, bad ? r->a(tsl::Color(0xF, 0x5, 0x5, 0xF)) : desc, w - 10);
                 ly += 18;
-                snprintf(line, sizeof(line), "掉包 %u%%　自動重連 %u 次%s", g_status.loss_pct, g_status.rebuilds,
-                         g_status.dup_active ? "　網路不穩：雙重傳送中" : "");
+                snprintf(line, sizeof(line), "Loss %u%%  Reconnects %u%s", g_status.loss_pct, g_status.rebuilds,
+                         g_status.dup_active ? "  Unstable: sending twice" : "");
                 r->drawString(line, false, x + 5, ly, 13,
                               g_status.dup_active ? r->a(tsl::Color(0xF, 0xC, 0x0, 0xF)) : desc, w - 10);
                 ly += 18;
@@ -1190,7 +1190,7 @@ namespace {
 
             if (g_logging) {
                 const auto &t = tsl::g_lpTiming;
-                snprintf(line, sizeof(line), "效能：更新 %.1f ms／繪製 %.1f ms，最慢 %.1f ms，查詢 %.1f ms",
+                snprintf(line, sizeof(line), "Perf: update %.1f ms / draw %.1f ms, worst %.1f ms, IPC %.1f ms",
                          t.update_avg_us / 1000.0, t.draw_avg_us / 1000.0, t.worst_us / 1000.0, g_ipcWorstUs / 1000.0);
                 r->drawString(line, false, x + 5, ly, 13, desc, w - 10);
                 ly += 18;

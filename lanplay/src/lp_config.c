@@ -203,8 +203,8 @@ size_t lp_config_format(const lp_config_t *cfg, char *buf, size_t cap) {
     size_t pos = 0;
     char ip[16] = "";
     if (cfg->virt_ip) lp_ip_to_str(cfg->virt_ip, ip);
-    APPEND("; ldn_mitm-lanplay 設定檔（Tesla 覆蓋層會自動改寫）\n");
-    APPEND("; mode = off（關閉）/ lan（同區網）/ internet（網際網路 lan-play）\n");
+    APPEND("; ldn_mitm-lanplay settings (rewritten by the Tesla overlay)\n");
+    APPEND("; mode = off / lan (same Wi-Fi) / internet (lan-play)\n");
     APPEND("; bsd = auto / user / system (system: sockets through tailscale-nx, mitm=...,ldn; auto = system for a 100.x tailnet server)\n");
     APPEND("; pmtu: 1200 over Tailscale\n");
     APPEND("[general]\nmode=%s\nserver=%d\nip=%s\npmtu=%u\nbsd=%s\n", lp_mode_name(cfg->mode), cfg->current, ip, (unsigned)cfg->pmtu,

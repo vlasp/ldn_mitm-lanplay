@@ -1,19 +1,19 @@
-; ldn_mitm-lanplay 設定檔範例
-; 正式設定檔是 /config/ldn_mitm/lanplay.ini，通常用 Tesla 覆蓋層設定即可，不必手動修改。
-; 想手動修改的話：把這個檔案改名成 lanplay.ini，存檔後重新開機（或在覆蓋層按「重新連線」）。
+; ldn_mitm-lanplay example settings
+; The real file is /config/ldn_mitm/lanplay.ini; the Tesla overlay normally writes it for you.
+; To edit by hand: rename this file to lanplay.ini, save, and reboot (or press Reconnect in the overlay).
 
 [general]
-; off = 關閉（遊戲用原本的本機無線通訊）
-; lan = 同區網（同一個 Wi-Fi 底下的 Switch）
-; internet = 網際網路（連到 lan-play 伺服器）
+; off = games use normal local wireless
+; lan = same Wi-Fi (Switches on the same network)
+; internet = connect to a lan-play server
 mode=internet
-; 目前使用第幾台伺服器（從 0 開始算）
+; which server below is in use (counting from 0)
 server=0
-; 虛擬 IP（10.13.x.y），留空會自動產生；同一台伺服器上不能有兩台主機用同一個 IP
+; virtual IP (10.13.x.y); empty = generated. Two consoles on one server can't share an IP.
 ip=
-; lan-play 封包分段大小，0 = 不分段（一般不用改；遇到大封包被丟可以試 1300）
-; pmtu: lan-play fragment size, 0 = none. Over Tailscale (server at 100.x.y.z) use 1200:
-; the tailnet MTU is 1280, and larger datagrams are dropped.
+; pmtu: lan-play fragment size, 0 = none (try 1300 if large packets get dropped).
+; Over Tailscale (server at 100.x.y.z) use 1200: the tailnet MTU is 1280, and larger
+; datagrams are dropped.
 pmtu=0
 ; bsd = auto / user / system: which socket service ldn_mitm's own sockets use.
 ; system: bsd:s, served by tailscale-nx (config.ini mitm=homebrew,ldn) so a lan-play
@@ -24,7 +24,7 @@ pmtu=0
 bsd=auto
 
 [server0]
-name=我的伺服器
+name=My server
 host=example.com
 port=11451
 user=

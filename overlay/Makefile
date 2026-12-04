@@ -41,7 +41,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET_VERSION := $(shell cat $(OVL_DIR)/../VERSION 2>/dev/null || echo dev)
 VERSION_DEFINES	:= -DGITDESCVER="\"${TARGET_VERSION}\"" -DLANPLAY_VERSION="\"${TARGET_VERSION}\""
 
-APP_TITLE	:=	LAN Play 區網對戰
+APP_TITLE	:=	LAN Play
 APP_VERSION :=	${TARGET_VERSION}
 
 TARGET		:=	$(notdir $(CURDIR))
